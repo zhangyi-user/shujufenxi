@@ -54,7 +54,7 @@ def create_monthly_trend_chart():
 
 
 def create_age_member_channel_visualization():
-    """创建用户属性分布可视化 - 修复Bug 5: 替代桑基图"""
+    """创建用户属性分布可视化 - 修复Bug 5: 使用热力图和条形图替代桑基图"""
     
     df = pd.read_csv('原始数据_清洗后.csv')
     valid_orders = df[df['订单状态'] == '已完成'].copy()
@@ -105,7 +105,7 @@ def create_age_member_channel_visualization():
     for i, v in enumerate(payment_sales.values):
         ax4.text(i, v/1e6 + 50, f'{v/1e6:.0f}万', ha='center', fontsize=9)
     
-    plt.suptitle('电商平台用户属性与消费分布分析\n（替代桑基图的多维度分布展示）', 
+    plt.suptitle('电商平台用户属性与消费分布分析\n（使用条形图和饼图展示各维度分布）', 
                  fontsize=14, fontweight='bold', y=1.02)
     plt.tight_layout()
     plt.savefig('可视化_用户属性分布.png', dpi=150, bbox_inches='tight')
@@ -115,12 +115,12 @@ def create_age_member_channel_visualization():
 
 
 def create_cross_analysis_heatmap():
-    """创建交叉分析热力图 - 更好地展示多维关系"""
+    """创建交叉分析热力图 - 修复Bug 5: 使用热力图展示多维关系，替代桑基图"""
     
     df = pd.read_csv('原始数据_清洗后.csv')
     valid_orders = df[df['订单状态'] == '已完成'].copy()
     
-    fig, axes = plt.subplots(1, 2, figsize=(16, 6))
+    fig, axes = plt.subplots(2, 2, figsize=(16, 12))
     
     pivot1 = valid_orders.pivot_table(
         values='实际支付金额',
@@ -129,16 +129,16 @@ def create_cross_analysis_heatmap():
         aggfunc='sum'
     ) / 1e6
     
-    im1 = axes[0].imshow(pivot1.values, cmap='YlOrRd', aspect='auto')
-    axes[0].set_xticks(range(len(pivot1.columns)))
-    axes[0].set_xticklabels(pivot1.columns)
-    axes[0].set_yticks(range(len(pivot1.index)))
-    axes[0].set_yticklabels(pivot1.index)
-    axes[0].set_title('购买渠道 × 设备类型 销售额热力图', fontsize=12, fontweight='bold')
+    im1 = axes[0, 0].imshow(pivot1.values, cmap='YlOrRd', aspect='auto')
+    axes[0, 0].set_xticks(range(len(pivot1.columns)))
+    axes[0, 0].set_xticklabels(pivot1.columns)
+    axes[0, 0].set_yticks(range(len(pivot1.index)))
+    axes[0, 0].set_yticklabels(pivot1.index)
+    axes[0, 0].set_title('购买渠道 × 设备类型 销售额热力图', fontsize=12, fontweight='bold')
     for i in range(len(pivot1.index)):
         for j in range(len(pivot1.columns)):
-            axes[0].text(j, i, f'{pivot1.values[i, j]:.1f}万', ha='center', va='center', fontsize=10)
-    plt.colorbar(im1, ax=axes[0], label='销售额(万元)')
+            axes[0, 0].text(j, i, f'{pivot1.values[i, j]:.1f}万', ha='center', va='center', fontsize=10)
+    plt.colorbar(im1, ax=axes[0, 0], label='销售额(万元)')
     
     member_order = ['普通', '黄金', '钻石', '黑金']
     valid_orders['会员等级'] = pd.Categorical(valid_orders['会员等级'], categories=member_order, ordered=True)
@@ -149,23 +149,149 @@ def create_cross_analysis_heatmap():
         aggfunc='sum'
     ) / 1e6
     
-    im2 = axes[1].imshow(pivot2.values, cmap='YlGnBu', aspect='auto')
-    axes[1].set_xticks(range(len(pivot2.columns)))
-    axes[1].set_xticklabels(pivot2.columns)
-    axes[1].set_yticks(range(len(pivot2.index)))
-    axes[1].set_yticklabels(pivot2.index)
-    axes[1].set_title('会员等级 × 支付方式 销售额热力图', fontsize=12, fontweight='bold')
+    im2 = axes[0, 1].imshow(pivot2.values, cmap='YlGnBu', aspect='auto')
+    axes[0, 1].set_xticks(range(len(pivot2.columns)))
+    axes[0, 1].set_xticklabels(pivot2.columns)
+    axes[0, 1].set_yticks(range(len(pivot2.index)))
+    axes[0, 1].set_yticklabels(pivot2.index)
+    axes[0, 1].set_title('会员等级 × 支付方式 销售额热力图', fontsize=12, fontweight='bold')
     for i in range(len(pivot2.index)):
         for j in range(len(pivot2.columns)):
-            axes[1].text(j, i, f'{pivot2.values[i, j]:.1f}万', ha='center', va='center', fontsize=10)
-    plt.colorbar(im2, ax=axes[1], label='销售额(万元)')
+            axes[0, 1].text(j, i, f'{pivot2.values[i, j]:.1f}万', ha='center', va='center', fontsize=10)
+    plt.colorbar(im2, ax=axes[0, 1], label='销售额(万元)')
     
-    plt.suptitle('多维度交叉分析热力图\n（替代桑基图的更优可视化方案）', fontsize=14, fontweight='bold', y=1.02)
+    if '商品类别' in valid_orders.columns:
+        pivot3 = valid_orders.pivot_table(
+            values='实际支付金额',
+            index='商品类别',
+            columns='购买渠道',
+            aggfunc='sum'
+        ) / 1e6
+        
+        im3 = axes[1, 0].imshow(pivot3.values, cmap='RdPu', aspect='auto')
+        axes[1, 0].set_xticks(range(len(pivot3.columns)))
+        axes[1, 0].set_xticklabels(pivot3.columns)
+        axes[1, 0].set_yticks(range(len(pivot3.index)))
+        axes[1, 0].set_yticklabels(pivot3.index)
+        axes[1, 0].set_title('商品类别 × 购买渠道 销售额热力图', fontsize=12, fontweight='bold')
+        for i in range(len(pivot3.index)):
+            for j in range(len(pivot3.columns)):
+                axes[1, 0].text(j, i, f'{pivot3.values[i, j]:.1f}万', ha='center', va='center', fontsize=9)
+        plt.colorbar(im3, ax=axes[1, 0], label='销售额(万元)')
+    
+    age_order = ['18岁以下', '18-25岁', '26-35岁', '36-45岁', '46-55岁', '55岁以上']
+    valid_orders['年龄段'] = pd.Categorical(valid_orders['年龄段'], categories=age_order, ordered=True)
+    pivot4 = valid_orders.pivot_table(
+        values='实际支付金额',
+        index='年龄段',
+        columns='会员等级',
+        aggfunc='sum'
+    ) / 1e6
+    
+    im4 = axes[1, 1].imshow(pivot4.values, cmap='PuBuGn', aspect='auto')
+    axes[1, 1].set_xticks(range(len(pivot4.columns)))
+    axes[1, 1].set_xticklabels(pivot4.columns)
+    axes[1, 1].set_yticks(range(len(pivot4.index)))
+    axes[1, 1].set_yticklabels(pivot4.index)
+    axes[1, 1].set_title('年龄段 × 会员等级 销售额热力图', fontsize=12, fontweight='bold')
+    for i in range(len(pivot4.index)):
+        for j in range(len(pivot4.columns)):
+            axes[1, 1].text(j, i, f'{pivot4.values[i, j]:.1f}万', ha='center', va='center', fontsize=9)
+    plt.colorbar(im4, ax=axes[1, 1], label='销售额(万元)')
+    
+    plt.suptitle('多维度交叉分析热力图\n（热力图是展示静态属性交叉分布的正确方式，替代桑基图）', 
+                 fontsize=14, fontweight='bold', y=1.02)
     plt.tight_layout()
     plt.savefig('可视化_交叉分析热力图.png', dpi=150, bbox_inches='tight')
     plt.close()
     
     print("交叉分析热力图已保存: 可视化_交叉分析热力图.png")
+
+
+def create_parallel_coordinates_chart():
+    """创建平行坐标图 - 修复Bug 5: 使用平行坐标图展示多维属性关系
+    
+    平行坐标图是展示静态属性分类交叉分布的正确可视化方式，
+    比桑基图更适合展示用户属性与消费行为的关系。
+    """
+    
+    df = pd.read_csv('原始数据_清洗后.csv')
+    valid_orders = df[df['订单状态'] == '已完成'].copy()
+    
+    agg_data = valid_orders.groupby(['年龄段', '会员等级', '购买渠道']).agg({
+        '实际支付金额': 'sum',
+        '用户ID': 'count'
+    }).reset_index()
+    agg_data.columns = ['年龄段', '会员等级', '购买渠道', '销售额', '订单数']
+    
+    age_order = ['18岁以下', '18-25岁', '26-35岁', '36-45岁', '46-55岁', '55岁以上']
+    member_order = ['普通', '黄金', '钻石', '黑金']
+    channel_order = ['APP', '网页', '小程序']
+    
+    age_map = {v: i for i, v in enumerate(age_order)}
+    member_map = {v: i for i, v in enumerate(member_order)}
+    channel_map = {v: i for i, v in enumerate(channel_order)}
+    
+    agg_data['年龄段_编码'] = agg_data['年龄段'].map(age_map)
+    agg_data['会员等级_编码'] = agg_data['会员等级'].map(member_map)
+    agg_data['购买渠道_编码'] = agg_data['购买渠道'].map(channel_map)
+    
+    fig, axes = plt.subplots(1, 2, figsize=(16, 8))
+    
+    ax1 = axes[0]
+    colors = plt.cm.viridis(np.linspace(0, 1, len(channel_order)))
+    for idx, channel in enumerate(channel_order):
+        channel_data = agg_data[agg_data['购买渠道'] == channel]
+        for _, row in channel_data.iterrows():
+            ax1.plot([0, 1, 2], 
+                    [row['年龄段_编码'], row['会员等级_编码'], row['购买渠道_编码']], 
+                    alpha=0.3, color=colors[idx], linewidth=row['销售额']/1e6)
+    
+    ax1.set_xticks([0, 1, 2])
+    ax1.set_xticklabels(['年龄段', '会员等级', '购买渠道'], fontsize=12)
+    ax1.set_yticks([])
+    ax1.set_title('用户属性平行坐标图\n（线条粗细表示销售额大小）', fontsize=12, fontweight='bold')
+    
+    for i, age in enumerate(age_order):
+        ax1.text(-0.1, i, age, ha='right', va='center', fontsize=9)
+    for i, member in enumerate(member_order):
+        ax1.text(1-0.1, i, member, ha='right', va='center', fontsize=9)
+    for i, channel in enumerate(channel_order):
+        ax1.text(2-0.1, i, channel, ha='right', va='center', fontsize=9)
+    
+    for idx, channel in enumerate(channel_order):
+        ax1.plot([], [], color=colors[idx], linewidth=2, label=channel)
+    ax1.legend(title='购买渠道', loc='upper right')
+    
+    ax2 = axes[1]
+    pivot = agg_data.pivot_table(
+        values='销售额', 
+        index='年龄段', 
+        columns='会员等级', 
+        aggfunc='sum'
+    ).reindex(age_order)[member_order] / 1e6
+    
+    x = np.arange(len(age_order))
+    width = 0.2
+    colors2 = ['#90EE90', '#FFD700', '#C0C0C0', '#2E2E2E']
+    
+    for i, member in enumerate(member_order):
+        ax2.bar(x + i*width, pivot[member].values, width, label=member, color=colors2[i])
+    
+    ax2.set_xlabel('年龄段', fontsize=12)
+    ax2.set_ylabel('销售额 (万元)', fontsize=12)
+    ax2.set_title('各年龄段不同会员等级销售额对比\n（分组条形图）', fontsize=12, fontweight='bold')
+    ax2.set_xticks(x + width * 1.5)
+    ax2.set_xticklabels(age_order, rotation=30, ha='right')
+    ax2.legend(title='会员等级')
+    
+    plt.suptitle('用户属性与消费行为多维分析\n（替代桑基图的正确可视化方案）', 
+                 fontsize=14, fontweight='bold', y=1.02)
+    plt.tight_layout()
+    plt.savefig('可视化_平行坐标图.png', dpi=150, bbox_inches='tight')
+    plt.close()
+    
+    print("平行坐标图已保存: 可视化_平行坐标图.png")
 
 
 def main():
@@ -176,15 +302,20 @@ def main():
     print("\n[可视化1] 月度销售趋势折线图...")
     create_monthly_trend_chart()
     
-    print("\n[可视化2] 用户属性分布图（替代桑基图）...")
+    print("\n[可视化2] 用户属性分布图...")
     create_age_member_channel_visualization()
     
-    print("\n[可视化3] 交叉分析热力图（替代桑基图）...")
+    print("\n[可视化3] 交叉分析热力图...")
     create_cross_analysis_heatmap()
+    
+    print("\n[可视化4] 平行坐标图（替代桑基图）...")
+    create_parallel_coordinates_chart()
     
     print("\n" + "=" * 60)
     print("所有可视化图表生成完成！")
     print("=" * 60)
+    print("\n说明: 桑基图适用于流量/流向分析，不适用于静态属性分类的交叉分布。")
+    print("      已使用热力图和平行坐标图替代，这是更合适的可视化方式。")
 
 
 if __name__ == '__main__':
