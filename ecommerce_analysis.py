@@ -17,16 +17,25 @@ def generate_mock_data(num_records=5000):
     age_groups = ['18岁以下', '18-25岁', '26-35岁', '36-45岁', '46-55岁', '55岁以上']
     device_types = ['移动端', 'PC端']
     
-    products = [
-        'iPhone15', 'MacBook Pro', 'iPad Air', 'AirPods Pro', 'Apple Watch',
-        '华为P60', '华为Mate60', '小米手机', '红米Note', 'OPPO Find',
-        '联想ThinkPad', '戴尔 XPS', '惠普 Spectre', '华硕灵耀', '机械革命',
-        '索尼A7M4', '佳能R6', '尼康Z8', '大疆无人机', 'GoPro',
-        '耐克Air Max', '阿迪达斯Superstar', '优衣库T恤', 'ZARA连衣裙', 'H&M牛仔裤',
-        'SK-II神仙水', '雅诗兰黛小棕瓶', '兰蔻小黑瓶', '资生堂红腰子', '欧莱雅抗皱',
-        '美的空调', '格力空调', '海尔冰箱', '西门子洗衣机', '戴森吸尘器',
-        'Switch OLED', 'PS5光驱版', 'Xbox Series X', 'Steam Deck', '罗技G502鼠标'
-    ]
+    product_category_map = {
+        'iPhone15': '手机数码', 'MacBook Pro': '电脑办公', 'iPad Air': '手机数码',
+        'AirPods Pro': '手机数码', 'Apple Watch': '手机数码',
+        '华为P60': '手机数码', '华为Mate60': '手机数码', '小米手机': '手机数码',
+        '红米Note': '手机数码', 'OPPO Find': '手机数码',
+        '联想ThinkPad': '电脑办公', '戴尔 XPS': '电脑办公', '惠普 Spectre': '电脑办公',
+        '华硕灵耀': '电脑办公', '机械革命': '电脑办公',
+        '索尼A7M4': '手机数码', '佳能R6': '手机数码', '尼康Z8': '手机数码',
+        '大疆无人机': '手机数码', 'GoPro': '手机数码',
+        '耐克Air Max': '服装鞋帽', '阿迪达斯Superstar': '服装鞋帽', '优衣库T恤': '服装鞋帽',
+        'ZARA连衣裙': '服装鞋帽', 'H&M牛仔裤': '服装鞋帽',
+        'SK-II神仙水': '美妆护肤', '雅诗兰黛小棕瓶': '美妆护肤', '兰蔻小黑瓶': '美妆护肤',
+        '资生堂红腰子': '美妆护肤', '欧莱雅抗皱': '美妆护肤',
+        '美的空调': '家用电器', '格力空调': '家用电器', '海尔冰箱': '家用电器',
+        '西门子洗衣机': '家用电器', '戴森吸尘器': '家用电器',
+        'Switch OLED': '文娱游戏', 'PS5光驱版': '文娱游戏', 'Xbox Series X': '文娱游戏',
+        'Steam Deck': '文娱游戏', '罗技G502鼠标': '电脑办公'
+    }
+    products = list(product_category_map.keys())
     
     channels = ['APP', '网页', '小程序']
     payment_methods = ['微信', '支付宝', '银行卡']
@@ -101,6 +110,7 @@ def generate_mock_data(num_records=5000):
             '会员等级': member_level,
             '年龄段': age_group,
             '用户设备类型': device_type,
+            '商品类别': product_category_map[product],
             '购买/退货项目': product,
             '购买/退货数量': quantity,
             '单价': unit_price,
@@ -121,6 +131,9 @@ def data_validation_and_correction(df):
     
     df = df.copy()
     
+    invalid_mask = df['订单状态'].isin(['已取消', '已退货'])
+    df.loc[invalid_mask, '实际支付金额'] = 0
+    
     df['计算金额'] = df['购买/退货数量'] * df['单价']
     df['计算金额'] = df['计算金额'].round(2)
     
@@ -128,9 +141,6 @@ def data_validation_and_correction(df):
     
     mask_valid = (df['订单状态'] == '已完成') & (df['金额差异'] > 0.01)
     df.loc[mask_valid, '实际支付金额'] = df.loc[mask_valid, '计算金额']
-    
-    return_mask = (df['订单状态'] == '已退货') & (df['购买/退货数量'] < 0)
-    df.loc[return_mask, '实际支付金额'] = 0
     
     df = df.drop(columns=['计算金额', '金额差异'])
     
@@ -181,7 +191,7 @@ def weekly_sales_trend(df):
 
 
 def sales_structure_analysis(df):
-    """销售结构分析 - 修复Bug 3: 不包含商品类别，改用商品名称分析"""
+    """销售结构分析 - 修复Bug 3: 按商品类别分析"""
     
     valid_orders = df[df['订单状态'] == '已完成'].copy()
     total_amount = valid_orders['实际支付金额'].sum()
@@ -195,6 +205,11 @@ def sales_structure_analysis(df):
     if len(core_channels) == 0:
         core_channels = [channel_analysis.iloc[0]['购买渠道']]
     
+    category_analysis = valid_orders.groupby('商品类别')['实际支付金额'].sum().reset_index()
+    category_analysis['占比'] = (category_analysis['实际支付金额'] / total_amount * 100).round(2)
+    category_analysis = category_analysis.sort_values('实际支付金额', ascending=False)
+    category_analysis['累计占比'] = category_analysis['占比'].cumsum()
+    
     product_analysis = valid_orders.groupby('购买/退货项目')['实际支付金额'].sum().reset_index()
     product_analysis['占比'] = (product_analysis['实际支付金额'] / total_amount * 100).round(2)
     product_analysis = product_analysis.sort_values('实际支付金额', ascending=False)
@@ -206,6 +221,7 @@ def sales_structure_analysis(df):
     
     return {
         'channel_analysis': channel_analysis,
+        'category_analysis': category_analysis,
         'product_analysis': product_analysis,
         'core_channels': core_channels,
         'core_products': core_products,
@@ -214,9 +230,12 @@ def sales_structure_analysis(df):
 
 
 def customer_service_performance_analysis(df):
-    """客服绩效分析 - 修复Bug 4: 正确计算Top3客服贡献度"""
+    """客服绩效分析 - 修复Bug 4: 统一分子分母口径，明确计算说明"""
     
     valid_orders = df[df['订单状态'] == '已完成'].copy()
+    
+    total_all_amount = valid_orders['实际支付金额'].sum()
+    total_all_orders = len(valid_orders)
     
     vip_orders = valid_orders[
         (valid_orders['会员等级'].isin(['钻石', '黑金'])) & 
@@ -224,18 +243,31 @@ def customer_service_performance_analysis(df):
     ].copy()
     
     total_vip_amount = vip_orders['实际支付金额'].sum()
+    total_vip_orders = len(vip_orders)
     
-    cs_performance = vip_orders.groupby('客服ID')['实际支付金额'].sum().reset_index()
-    cs_performance = cs_performance.sort_values('实际支付金额', ascending=False)
+    cs_aggs = vip_orders.groupby('客服ID').agg({
+        '实际支付金额': 'sum',
+        '用户ID': 'count'
+    }).reset_index()
+    cs_aggs.columns = ['客服ID', '高价值订单金额', '服务高价值客户数']
+    cs_aggs = cs_aggs.sort_values('高价值订单金额', ascending=False)
     
-    top3_cs = cs_performance.head(3).copy()
+    cs_aggs['高价值订单贡献度(%)'] = (cs_aggs['高价值订单金额'] / total_vip_amount * 100).round(2)
+    cs_aggs['全平台贡献度(%)'] = (cs_aggs['高价值订单金额'] / total_all_amount * 100).round(2)
     
-    top3_cs['个人贡献度'] = (top3_cs['实际支付金额'] / total_vip_amount * 100).round(2)
+    top3_cs = cs_aggs.head(3).copy()
     
     return {
         'top3_cs': top3_cs,
+        'all_cs_performance': cs_aggs,
         'total_vip_amount': total_vip_amount,
-        'all_cs_performance': cs_performance
+        'total_vip_orders': total_vip_orders,
+        'total_all_amount': total_all_amount,
+        'total_all_orders': total_all_orders,
+        'metric_description': {
+            '高价值订单贡献度': '客服高价值订单金额 / 高价值订单总金额',
+            '全平台贡献度': '客服高价值订单金额 / 全平台已完成订单总金额'
+        }
     }
 
 
@@ -298,17 +330,24 @@ def main():
     print(f"\n各购买渠道占比:")
     print(sales_structure['channel_analysis'])
     print(f"\n核心购买渠道(贡献80%销售额): {sales_structure['core_channels']}")
+    print(f"\n各商品类别销售占比:")
+    print(sales_structure['category_analysis'].to_string(index=False))
     print(f"\nTop10商品销售排名:")
     print(sales_structure['product_analysis'].head(10))
     print(f"\n核心商品(贡献80%销售额): {len(sales_structure['core_products'])} 个商品")
     
     sales_structure['channel_analysis'].to_csv('销售结构分析_渠道.csv', index=False, encoding='utf-8-sig')
+    sales_structure['category_analysis'].to_csv('销售结构分析_商品类别.csv', index=False, encoding='utf-8-sig')
     sales_structure['product_analysis'].to_csv('销售结构分析_商品.csv', index=False, encoding='utf-8-sig')
     
     print("\n[步骤6] 客服绩效分析...")
     cs_performance = customer_service_performance_analysis(df)
-    print(f"\n高价值用户专属服务消费总额: {cs_performance['total_vip_amount']:,.2f} 元")
-    print(f"\nTop3客服排名:")
+    print(f"\n全平台已完成订单总额: {cs_performance['total_all_amount']:,.2f} 元")
+    print(f"高价值用户(钻石/黑金会员,单笔>500)消费总额: {cs_performance['total_vip_amount']:,.2f} 元")
+    print(f"\n贡献度口径说明:")
+    for metric, desc in cs_performance['metric_description'].items():
+        print(f"  - {metric}: {desc}")
+    print(f"\nTop3客服排名(按高价值订单金额):")
     print(cs_performance['top3_cs'].to_string(index=False))
     
     cs_performance['top3_cs'].to_csv('客服绩效_Top3.csv', index=False, encoding='utf-8-sig')

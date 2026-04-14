@@ -1,6 +1,7 @@
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
+from matplotlib.patches import Arc, Wedge, ConnectionPatch
 import matplotlib
 matplotlib.use('Agg')
 plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
@@ -168,6 +169,127 @@ def create_cross_analysis_heatmap():
     print("交叉分析热力图已保存: 可视化_交叉分析热力图.png")
 
 
+def create_chord_diagram():
+    """
+    创建和弦图 - 修复Bug 5: 用和弦图展示交叉分布
+    和弦图适合展示两组或多组类别之间的关联关系与流量大小
+    """
+    
+    df = pd.read_csv('原始数据_清洗后.csv')
+    valid_orders = df[df['订单状态'] == '已完成'].copy()
+    
+    cross_matrix = valid_orders.pivot_table(
+        values='实际支付金额',
+        index='商品类别',
+        columns='购买渠道',
+        aggfunc='sum',
+        fill_value=0
+    )
+    
+    row_labels = cross_matrix.index.tolist()
+    col_labels = cross_matrix.columns.tolist()
+    
+    fig = plt.figure(figsize=(14, 14))
+    ax = fig.add_subplot(111)
+    ax.set_xlim(-1.5, 1.5)
+    ax.set_ylim(-1.5, 1.5)
+    ax.set_aspect('equal')
+    ax.axis('off')
+    
+    n_rows = len(row_labels)
+    n_cols = len(col_labels)
+    
+    row_angles = np.linspace(np.pi/2, 3*np.pi/2, n_rows, endpoint=False)
+    col_angles = np.linspace(-np.pi/2, np.pi/2, n_cols, endpoint=False)
+    
+    row_colors = plt.cm.Set3(np.linspace(0, 1, n_rows))
+    col_colors = plt.cm.Paired(np.linspace(0, 1, n_cols))
+    
+    row_totals = cross_matrix.sum(axis=1).values
+    col_totals = cross_matrix.sum(axis=1).values
+    max_total = row_totals.max()
+    
+    for i, (angle, label, color) in enumerate(zip(row_angles, row_labels, row_colors)):
+        x = 1.3 * np.cos(angle)
+        y = 1.3 * np.sin(angle)
+        width = 0.1 + 0.2 * (row_totals[i] / max_total)
+        wedge = Wedge((0, 0), 1.15, 
+                     np.degrees(angle) - width*30, 
+                     np.degrees(angle) + width*30,
+                     width=0.1, color=color, alpha=0.8)
+        ax.add_patch(wedge)
+        ax.text(1.45 * np.cos(angle), 1.45 * np.sin(angle), label,
+                ha='center', va='center', fontsize=11, fontweight='bold')
+    
+    for i, (angle, label, color) in enumerate(zip(col_angles, col_labels, col_colors)):
+        x = 1.3 * np.cos(angle)
+        y = 1.3 * np.sin(angle)
+        wedge = Wedge((0, 0), 1.15,
+                     np.degrees(angle) - 15,
+                     np.degrees(angle) + 15,
+                     width=0.1, color=color, alpha=0.8)
+        ax.add_patch(wedge)
+        ax.text(1.45 * np.cos(angle), 1.45 * np.sin(angle), label,
+                ha='center', va='center', fontsize=11, fontweight='bold')
+    
+    matrix_values = cross_matrix.values
+    max_value = matrix_values.max()
+    
+    for i, row_idx in enumerate(range(n_rows)):
+        for j, col_idx in enumerate(range(n_cols)):
+            value = matrix_values[row_idx, col_idx]
+            if value > 0:
+                row_angle = row_angles[row_idx]
+                col_angle = col_angles[col_idx]
+                
+                x1 = 1.05 * np.cos(row_angle)
+                y1 = 1.05 * np.sin(row_angle)
+                x2 = 1.05 * np.cos(col_angle)
+                y2 = 1.05 * np.sin(col_angle)
+                
+                alpha = 0.3 + 0.5 * (value / max_value)
+                line_width = 1 + 6 * (value / max_value)
+                
+                num_points = 100
+                t = np.linspace(0, 1, num_points)
+                curve_x = x1 + (x2 - x1) * t - 0.8 * np.sin(np.pi * t) * np.sign(x1)
+                curve_y = y1 + (y2 - y1) * t - 0.5 * np.sin(np.pi * t)
+                
+                ax.plot(curve_x, curve_y, color=row_colors[row_idx], 
+                       alpha=alpha, linewidth=line_width)
+    
+    for i, row_idx in enumerate(range(n_rows)):
+        for j, col_idx in enumerate(range(n_cols)):
+            value = matrix_values[row_idx, col_idx]
+            if value > 1e6:
+                row_angle = row_angles[row_idx]
+                col_angle = col_angles[col_idx]
+                mid_x = (0.6 * np.cos(row_angle) + 0.6 * np.cos(col_angle)) / 2
+                mid_y = (0.6 * np.sin(row_angle) + 0.6 * np.sin(col_angle)) / 2
+                ax.text(mid_x, mid_y, f'{value/1e6:.0f}万', 
+                       fontsize=8, ha='center', va='center',
+                       bbox=dict(boxstyle='round,pad=0.3', fc='white', alpha=0.7))
+    
+    info_text = """和弦图说明:
+    • 左侧圆弧: 商品类别
+    • 右侧圆弧: 购买渠道
+    • 连线粗细: 销售额大小
+    • 连线颜色: 对应商品类别
+    和弦图适合展示类别间的关联强度，
+    相比桑基图更适合静态属性交叉分析!"""
+    
+    ax.text(-1.4, -1.3, info_text, fontsize=10, 
+           bbox=dict(boxstyle='round,pad=0.5', fc='lightyellow', alpha=0.8))
+    
+    plt.title('商品类别 × 购买渠道 销售关联和弦图\n（静态属性交叉分布分析）', 
+              fontsize=16, fontweight='bold', y=0.98)
+    plt.tight_layout()
+    plt.savefig('可视化_交叉分布和弦图.png', dpi=150, bbox_inches='tight')
+    plt.close()
+    
+    print("交叉分布和弦图已保存: 可视化_交叉分布和弦图.png")
+
+
 def main():
     print("\n" + "=" * 60)
     print("开始生成可视化图表...")
@@ -181,6 +303,9 @@ def main():
     
     print("\n[可视化3] 交叉分析热力图（替代桑基图）...")
     create_cross_analysis_heatmap()
+    
+    print("\n[可视化4] 商品类别×购买渠道 和弦图（Bug5修复-正确的交叉分布图）...")
+    create_chord_diagram()
     
     print("\n" + "=" * 60)
     print("所有可视化图表生成完成！")
