@@ -10,28 +10,35 @@ random.seed(42)
 
 def generate_mock_data(num_records=5000):
     """生成模拟电商交易数据"""
-    
+
     user_ids = [f'U{str(i).zfill(6)}' for i in range(1, 2001)]
     user_names = [f'用户{i}' for i in range(1, 2001)]
     member_levels = ['普通', '黄金', '钻石', '黑金']
     age_groups = ['18岁以下', '18-25岁', '26-35岁', '36-45岁', '46-55岁', '55岁以上']
     device_types = ['移动端', 'PC端']
-    
-    products = [
-        'iPhone15', 'MacBook Pro', 'iPad Air', 'AirPods Pro', 'Apple Watch',
-        '华为P60', '华为Mate60', '小米手机', '红米Note', 'OPPO Find',
-        '联想ThinkPad', '戴尔 XPS', '惠普 Spectre', '华硕灵耀', '机械革命',
-        '索尼A7M4', '佳能R6', '尼康Z8', '大疆无人机', 'GoPro',
-        '耐克Air Max', '阿迪达斯Superstar', '优衣库T恤', 'ZARA连衣裙', 'H&M牛仔裤',
-        'SK-II神仙水', '雅诗兰黛小棕瓶', '兰蔻小黑瓶', '资生堂红腰子', '欧莱雅抗皱',
-        '美的空调', '格力空调', '海尔冰箱', '西门子洗衣机', '戴森吸尘器',
-        'Switch OLED', 'PS5光驱版', 'Xbox Series X', 'Steam Deck', '罗技G502鼠标'
-    ]
-    
+
+    product_categories = {
+        '手机数码': ['iPhone15', 'MacBook Pro', 'iPad Air', 'AirPods Pro', 'Apple Watch',
+                   '华为P60', '华为Mate60', '小米手机', '红米Note', 'OPPO Find'],
+        '电脑办公': ['联想ThinkPad', '戴尔 XPS', '惠普 Spectre', '华硕灵耀', '机械革命'],
+        '摄影摄像': ['索尼A7M4', '佳能R6', '尼康Z8', '大疆无人机', 'GoPro'],
+        '服装鞋包': ['耐克Air Max', '阿迪达斯Superstar', '优衣库T恤', 'ZARA连衣裙', 'H&M牛仔裤'],
+        '美妆护肤': ['SK-II神仙水', '雅诗兰黛小棕瓶', '兰蔻小黑瓶', '资生堂红腰子', '欧莱雅抗皱'],
+        '家用电器': ['美的空调', '格力空调', '海尔冰箱', '西门子洗衣机', '戴森吸尘器'],
+        '游戏娱乐': ['Switch OLED', 'PS5光驱版', 'Xbox Series X', 'Steam Deck', '罗技G502鼠标']
+    }
+
+    products = []
+    product_to_category = {}
+    for category, items in product_categories.items():
+        for item in items:
+            products.append(item)
+            product_to_category[item] = category
+
     channels = ['APP', '网页', '小程序']
     payment_methods = ['微信', '支付宝', '银行卡']
     order_status = ['已完成', '已取消', '已退货']
-    
+
     customer_service_ids = [f'CS{str(i).zfill(3)}' for i in range(1, 21)]
     
     data = []
@@ -102,6 +109,7 @@ def generate_mock_data(num_records=5000):
             '年龄段': age_group,
             '用户设备类型': device_type,
             '购买/退货项目': product,
+            '商品类别': product_to_category[product],
             '购买/退货数量': quantity,
             '单价': unit_price,
             '实际支付金额': actual_amount,
@@ -118,22 +126,25 @@ def generate_mock_data(num_records=5000):
 
 def data_validation_and_correction(df):
     """数据验证与修正 - 修复Bug 1: 退货记录的正确处理"""
-    
+
     df = df.copy()
-    
+
     df['计算金额'] = df['购买/退货数量'] * df['单价']
     df['计算金额'] = df['计算金额'].round(2)
-    
+
     df['金额差异'] = abs(df['实际支付金额'] - df['计算金额'])
-    
+
     mask_valid = (df['订单状态'] == '已完成') & (df['金额差异'] > 0.01)
     df.loc[mask_valid, '实际支付金额'] = df.loc[mask_valid, '计算金额']
-    
-    return_mask = (df['订单状态'] == '已退货') & (df['购买/退货数量'] < 0)
+
+    return_mask = df['订单状态'] == '已退货'
     df.loc[return_mask, '实际支付金额'] = 0
-    
+
+    cancel_mask = df['订单状态'] == '已取消'
+    df.loc[cancel_mask, '实际支付金额'] = 0
+
     df = df.drop(columns=['计算金额', '金额差异'])
-    
+
     return df
 
 
@@ -181,33 +192,44 @@ def weekly_sales_trend(df):
 
 
 def sales_structure_analysis(df):
-    """销售结构分析 - 修复Bug 3: 不包含商品类别，改用商品名称分析"""
-    
+    """销售结构分析 - 修复Bug 3: 添加商品类别分析"""
+
     valid_orders = df[df['订单状态'] == '已完成'].copy()
     total_amount = valid_orders['实际支付金额'].sum()
-    
+
     channel_analysis = valid_orders.groupby('购买渠道')['实际支付金额'].sum().reset_index()
     channel_analysis['占比'] = (channel_analysis['实际支付金额'] / total_amount * 100).round(2)
     channel_analysis = channel_analysis.sort_values('实际支付金额', ascending=False)
     channel_analysis['累计占比'] = channel_analysis['占比'].cumsum()
-    
+
     core_channels = channel_analysis[channel_analysis['累计占比'] <= 80]['购买渠道'].tolist()
     if len(core_channels) == 0:
         core_channels = [channel_analysis.iloc[0]['购买渠道']]
-    
+
+    category_analysis = valid_orders.groupby('商品类别')['实际支付金额'].sum().reset_index()
+    category_analysis['占比'] = (category_analysis['实际支付金额'] / total_amount * 100).round(2)
+    category_analysis = category_analysis.sort_values('实际支付金额', ascending=False)
+    category_analysis['累计占比'] = category_analysis['占比'].cumsum()
+
+    core_categories = category_analysis[category_analysis['累计占比'] <= 80]['商品类别'].tolist()
+    if len(core_categories) == 0:
+        core_categories = [category_analysis.iloc[0]['商品类别']]
+
     product_analysis = valid_orders.groupby('购买/退货项目')['实际支付金额'].sum().reset_index()
     product_analysis['占比'] = (product_analysis['实际支付金额'] / total_amount * 100).round(2)
     product_analysis = product_analysis.sort_values('实际支付金额', ascending=False)
     product_analysis['累计占比'] = product_analysis['占比'].cumsum()
-    
+
     core_products = product_analysis[product_analysis['累计占比'] <= 80]['购买/退货项目'].tolist()
     if len(core_products) == 0:
         core_products = [product_analysis.iloc[0]['购买/退货项目']]
-    
+
     return {
         'channel_analysis': channel_analysis,
+        'category_analysis': category_analysis,
         'product_analysis': product_analysis,
         'core_channels': core_channels,
+        'core_categories': core_categories,
         'core_products': core_products,
         'total_amount': total_amount
     }
@@ -215,26 +237,30 @@ def sales_structure_analysis(df):
 
 def customer_service_performance_analysis(df):
     """客服绩效分析 - 修复Bug 4: 正确计算Top3客服贡献度"""
-    
+
     valid_orders = df[df['订单状态'] == '已完成'].copy()
-    
+
+    total_all_amount = valid_orders['实际支付金额'].sum()
+
     vip_orders = valid_orders[
-        (valid_orders['会员等级'].isin(['钻石', '黑金'])) & 
+        (valid_orders['会员等级'].isin(['钻石', '黑金'])) &
         (valid_orders['实际支付金额'] > 500)
     ].copy()
-    
+
     total_vip_amount = vip_orders['实际支付金额'].sum()
-    
+
     cs_performance = vip_orders.groupby('客服ID')['实际支付金额'].sum().reset_index()
     cs_performance = cs_performance.sort_values('实际支付金额', ascending=False)
-    
+
     top3_cs = cs_performance.head(3).copy()
-    
-    top3_cs['个人贡献度'] = (top3_cs['实际支付金额'] / total_vip_amount * 100).round(2)
-    
+
+    top3_cs['VIP订单贡献度'] = (top3_cs['实际支付金额'] / total_vip_amount * 100).round(2)
+    top3_cs['整体销售贡献度'] = (top3_cs['实际支付金额'] / total_all_amount * 100).round(2)
+
     return {
         'top3_cs': top3_cs,
         'total_vip_amount': total_vip_amount,
+        'total_all_amount': total_all_amount,
         'all_cs_performance': cs_performance
     }
 
