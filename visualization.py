@@ -164,8 +164,75 @@ def create_cross_analysis_heatmap():
     plt.tight_layout()
     plt.savefig('可视化_交叉分析热力图.png', dpi=150, bbox_inches='tight')
     plt.close()
-    
+
     print("交叉分析热力图已保存: 可视化_交叉分析热力图.png")
+
+
+def create_parallel_coordinates_chart():
+    """创建平行坐标图 - 修复Bug 5: 使用平行坐标图展示多维度属性关系"""
+
+    df = pd.read_csv('原始数据_清洗后.csv')
+    valid_orders = df[df['订单状态'] == '已完成'].copy()
+
+    age_order = ['18岁以下', '18-25岁', '26-35岁', '36-45岁', '46-55岁', '55岁以上']
+    member_order = ['普通', '黄金', '钻石', '黑金']
+
+    category_age_member = valid_orders.groupby(['商品类别', '年龄段', '会员等级'])['实际支付金额'].sum().reset_index()
+
+    fig, axes = plt.subplots(2, 1, figsize=(16, 14))
+
+    ax1 = axes[0]
+    pivot_data = category_age_member.pivot_table(
+        values='实际支付金额',
+        index='商品类别',
+        columns='年龄段',
+        aggfunc='sum'
+    ).fillna(0)
+    pivot_data = pivot_data.reindex(columns=age_order)
+
+    x = range(len(age_order))
+    colors = plt.cm.tab10(np.linspace(0, 1, len(pivot_data.index)))
+
+    for idx, (category, row) in enumerate(pivot_data.iterrows()):
+        ax1.plot(x, row.values / 1e6, marker='o', linewidth=2, label=category, color=colors[idx])
+
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(age_order, rotation=30, ha='right')
+    ax1.set_ylabel('销售额 (万元)', fontsize=12)
+    ax1.set_title('商品类别 × 年龄段 平行坐标图', fontsize=12, fontweight='bold')
+    ax1.legend(loc='upper right', fontsize=9)
+    ax1.grid(True, alpha=0.3)
+
+    ax2 = axes[1]
+    channel_payment = valid_orders.groupby(['购买渠道', '支付方式', '会员等级'])['实际支付金额'].sum().reset_index()
+    pivot_data2 = channel_payment.pivot_table(
+        values='实际支付金额',
+        index='购买渠道',
+        columns='会员等级',
+        aggfunc='sum'
+    ).fillna(0)
+    pivot_data2 = pivot_data2.reindex(columns=member_order)
+
+    x2 = range(len(member_order))
+    colors2 = ['#FF6B6B', '#4ECDC4', '#45B7D1']
+
+    for idx, (channel, row) in enumerate(pivot_data2.iterrows()):
+        ax2.plot(x2, row.values / 1e6, marker='s', linewidth=2.5, label=channel, color=colors2[idx], markersize=8)
+
+    ax2.set_xticks(x2)
+    ax2.set_xticklabels(member_order)
+    ax2.set_ylabel('销售额 (万元)', fontsize=12)
+    ax2.set_title('购买渠道 × 会员等级 平行坐标图', fontsize=12, fontweight='bold')
+    ax2.legend(loc='upper left', fontsize=10)
+    ax2.grid(True, alpha=0.3)
+
+    plt.suptitle('多维度属性关系平行坐标图\n（桑基图的替代方案：适用于静态属性分类的交叉分布）',
+                 fontsize=14, fontweight='bold', y=0.98)
+    plt.tight_layout(rect=[0, 0, 1, 0.96])
+    plt.savefig('可视化_平行坐标图.png', dpi=150, bbox_inches='tight')
+    plt.close()
+
+    print("平行坐标图已保存: 可视化_平行坐标图.png")
 
 
 def main():
@@ -181,7 +248,10 @@ def main():
     
     print("\n[可视化3] 交叉分析热力图（替代桑基图）...")
     create_cross_analysis_heatmap()
-    
+
+    print("\n[可视化4] 平行坐标图（替代桑基图）...")
+    create_parallel_coordinates_chart()
+
     print("\n" + "=" * 60)
     print("所有可视化图表生成完成！")
     print("=" * 60)
